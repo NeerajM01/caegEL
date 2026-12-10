@@ -4,6 +4,7 @@ import cv2
 import numpy as np
 import plotly.graph_objects as go
 import struct
+import fitz  # PyMuPDF
 from skimage.measure import marching_cubes
 
 # ==========================================
@@ -24,8 +25,8 @@ st.caption(
 )
 
 st.write(
-    "Upload three orthographic views "
-    "to reconstruct an interactive 3D model."
+    "Upload one PDF drawing containing the front, top, side, "
+    "and isometric views to reconstruct an interactive 3D model."
 )
 
 # ==========================================
@@ -451,99 +452,48 @@ flip_side = st.sidebar.checkbox(
 )
 
 # ==========================================
-# IMAGE UPLOAD SECTION
+# SINGLE PDF UPLOAD SECTION
 # ==========================================
 
-st.header("1. Upload Orthographic Views")
+st.header("1. Upload Engineering Drawing PDF")
 
-use_sample = st.checkbox(
-    "Use built-in sample drawings"
+pdf_file = st.file_uploader(
+    "Upload one PDF containing all four views",
+    type=["pdf"],
+    key="drawing_pdf"
 )
 
-if use_sample:
+if pdf_file is None:
+    st.info("Upload a single PDF to continue.")
+    st.stop()
 
-    images = sample_images()
-
-else:
-
-    col1, col2, col3 = st.columns(3)
-
-    with col1:
-
-        front_file = st.file_uploader(
-            "Upload Front View",
-            type=["png", "jpg", "jpeg"],
-            key="front"
-        )
-
-    with col2:
-
-        top_file = st.file_uploader(
-            "Upload Top View",
-            type=["png", "jpg", "jpeg"],
-            key="top"
-        )
-
-    with col3:
-
-        side_file = st.file_uploader(
-            "Upload Right-Side View",
-            type=["png", "jpg", "jpeg"],
-            key="side"
-        )
-
-    if not all([
-        front_file,
-        top_file,
-        side_file
-    ]):
-
-        st.info(
-            "Upload all three views to continue."
-        )
-
-        st.stop()
-
-    try:
-
-        images = (
-            read_image(front_file),
-            read_image(top_file),
-            read_image(side_file)
-        )
-
-    except Exception as error:
-
-        st.error(str(error))
-        st.stop()
+try:
+    images = read_pdf_views(pdf_file)
+except Exception as error:
+    st.error(str(error))
+    st.warning(
+        "The first page should use the supplied layout: "
+        "front upper-left, side upper-right, top lower-left, "
+        "and isometric lower-right."
+    )
+    st.stop()
 
 
 # ==========================================
-# SHOW ORIGINAL IMAGES
+# SHOW THE FOUR EXTRACTED VIEWS
 # ==========================================
 
-col1, col2, col3 = st.columns(3)
+st.subheader("Extracted Drawing Views")
+
+col1, col2 = st.columns(2)
 
 with col1:
-
-    st.image(
-        images[0],
-        caption="Front View"
-    )
+    st.image(images[0], caption="Front View", use_container_width=True)
+    st.image(images[1], caption="Top View", use_container_width=True)
 
 with col2:
-
-    st.image(
-        images[1],
-        caption="Top View"
-    )
-
-with col3:
-
-    st.image(
-        images[2],
-        caption="Right-Side View"
-    )
+    st.image(images[2], caption="Side View", use_container_width=True)
+    st.image(images[3], caption="Isometric View (reference)", use_container_width=True)
 
 
 # ==========================================
