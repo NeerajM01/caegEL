@@ -52,6 +52,73 @@ def read_image(uploaded_file):
 
 
 # ==========================================
+# PDF READING AND VIEW EXTRACTION
+# ==========================================
+
+def read_pdf_views(uploaded_file):
+    """
+    Render page one and extract the four drawing regions.
+    Crop coordinates are normalized to the page and match the
+    supplied SolidWorks example layout.
+    """
+    try:
+        document = fitz.open(
+            stream=uploaded_file.getvalue(),
+            filetype="pdf"
+        )
+    except Exception as error:
+        raise ValueError(f"Unable to open PDF: {error}")
+
+    if document.page_count < 1:
+        raise ValueError("The uploaded PDF contains no pages.")
+
+    page = document.load_page(0)
+    pixmap = page.get_pixmap(
+        matrix=fitz.Matrix(3, 3),
+        colorspace=fitz.csRGB,
+        alpha=False
+    )
+    page_image = cv2.imdecode(
+        np.frombuffer(pixmap.tobytes("png"), dtype=np.uint8),
+        cv2.IMREAD_GRAYSCALE
+    )
+
+    if page_image is None:
+        raise ValueError("Unable to render the first PDF page.")
+
+    page_height, page_width = page_image.shape
+
+    # Example layout: front upper-left, side upper-right,
+    # top lower-left, isometric lower-right.
+    regions = {
+        "front": (0.12, 0.04, 0.43, 0.30),
+        "side": (0.72, 0.04, 0.97, 0.30),
+        "top": (0.08, 0.62, 0.43, 0.94),
+        "isometric": (0.66, 0.48, 0.99, 0.94),
+    }
+
+    views = {}
+    for name, (x1, y1, x2, y2) in regions.items():
+        left = max(0, int(x1 * page_width))
+        upper = max(0, int(y1 * page_height))
+        right = min(page_width, int(x2 * page_width))
+        lower = min(page_height, int(y2 * page_height))
+        crop = page_image[upper:lower, left:right]
+
+        if crop.size == 0:
+            raise ValueError(f"Could not extract the {name} view.")
+
+        views[name] = crop
+
+    return (
+        views["front"],
+        views["top"],
+        views["side"],
+        views["isometric"]
+    )
+
+
+# ==========================================
 # OUTLINE DETECTION
 # ==========================================
 
